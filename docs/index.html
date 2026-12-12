@@ -141,7 +141,7 @@ details .row, details textarea { margin-top: 8px; }
 
 <script>
 (function () {
-  var PROFILE_LABEL = { cruise: '크루즈블로그', insurance: '보험블로그', gumon: '구몬블로그', insta: '크루즈 인스타', insta_ins: '보험 인스타', insta_gm: '구몬 인스타', insta_ar: '아로마 인스타', xhs: '크루즈샤오홍슈', etc: '기타' };
+  var PROFILE_LABEL = { cruise: '크루즈블로그', insurance: '보험블로그', gumon: '구몬블로그', insta: '크루즈 인스타', insta_ins: '보험 인스타', insta_gm: '구몬 인스타', insta_kg: '아이구몬 인스타', insta_ar: '아로마 인스타', xhs: '크루즈샤오홍슈', etc: '기타' };
   var cards = [];          // 스토어에서 받은 카드 (id 포함)
   var els = {};            // 카드 id → 화면 요소
   var filter = 'all', showDone = false;
@@ -329,7 +329,7 @@ details .row, details textarea { margin-top: 8px; }
   function sortKey(a, b) { return (noComment(a) - noComment(b)) || (b.sentAt || 0) - (a.sentAt || 0) || (a.order || 0) - (b.order || 0); }
 
   // 위쪽 탭: 카드가 없어도 모든 계정 탭을 늘 보여 준다 (폰 번호를 골랐으면 그 폰 계정만). 숫자 = 아직 안 끝낸 카드
-  var TAB_ORDER = ['cruise', 'gumon', 'insurance', 'insta_gm', 'insta_ar', 'insta_ins', 'insta'];
+  var TAB_ORDER = ['cruise', 'gumon', 'insurance', 'insta_gm', 'insta_kg', 'insta_ar', 'insta_ins', 'insta'];
   function renderFilters() {
     var ph = (typeof getPhone === 'function') ? getPhone() : '';
     var allowed = (ph && PHONES[ph]) ? PHONES[ph].p : TAB_ORDER;
@@ -609,13 +609,13 @@ details .row, details textarea { margin-top: 8px; }
     var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(j.iv) }, key, b64(j.ct));
     return JSON.parse(new TextDecoder().decode(plain));
   }
-  // 폰마다 보이는 카드: 1번 폰 아로마 / 2번 크루즈·샤오홍슈 / 3번 보험 / 4번 패드 구몬 (주소 뒤에 ?p=1 ~ ?p=4 을 붙여도 정해져요)
+  // 폰마다 보이는 카드: 1번 폰 아로마 / 2번 크루즈·샤오홍슈 / 3번 보험 / 4번 패드 구몬·아이구몬 (주소 뒤에 ?p=1 ~ ?p=4 을 붙여도 정해져요)
   var PHONE_KEY = 'seoichu-phone';
   var PHONES = {
     '1': { name: '1번 폰', p: ['insta_ar'] },
     '2': { name: '2번 폰', p: ['cruise', 'insta'] },
     '3': { name: '3번 폰', p: ['insurance', 'insta_ins'] },
-    '4': { name: '패드', p: ['gumon', 'insta_gm'] }
+    '4': { name: '패드', p: ['gumon', 'insta_gm', 'insta_kg'] }
   };
   function getPhone() {
     var q = (location.search.match(/[?&]p=([1234])/) || [])[1];
