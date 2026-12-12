@@ -101,10 +101,10 @@ details .row, details textarea { margin-top: 8px; }
   <div class="notice" id="phonePick" hidden>
     <b>이 폰에 맞는 카드만 보고 싶으면 골라 주세요.</b> 고르지 않아도 위쪽 탭을 눌러 계정을 고를 수 있어요.
     <div style="display:grid;gap:8px;margin-top:10px">
-      <button class="primary" data-ph="1">1번 폰 · 구몬</button>
+      <button class="primary" data-ph="1">1번 폰 · 아로마</button>
       <button class="primary" data-ph="2">2번 폰 · 크루즈</button>
       <button class="primary" data-ph="3">3번 폰 · 보험</button>
-      <button class="primary" data-ph="4">패드 · 아로마</button>
+      <button class="primary" data-ph="4">패드 · 구몬</button>
       <button data-ph="0">전체 보기 (탭으로 고를게요)</button>
     </div>
   </div>
@@ -609,13 +609,13 @@ details .row, details textarea { margin-top: 8px; }
     var plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(j.iv) }, key, b64(j.ct));
     return JSON.parse(new TextDecoder().decode(plain));
   }
-  // 폰마다 보이는 카드: 1번 구몬 / 2번 크루즈·샤오홍슈 / 3번 보험 / 4번 패드 아로마 (주소 뒤에 ?p=1 ~ ?p=4 을 붙여도 정해져요)
+  // 폰마다 보이는 카드: 1번 폰 아로마 / 2번 크루즈·샤오홍슈 / 3번 보험 / 4번 패드 구몬 (주소 뒤에 ?p=1 ~ ?p=4 을 붙여도 정해져요)
   var PHONE_KEY = 'seoichu-phone';
   var PHONES = {
-    '1': { name: '1번 폰', p: ['gumon', 'insta_gm'] },
+    '1': { name: '1번 폰', p: ['insta_ar'] },
     '2': { name: '2번 폰', p: ['cruise', 'insta'] },
     '3': { name: '3번 폰', p: ['insurance', 'insta_ins'] },
-    '4': { name: '패드', p: ['insta_ar'] }
+    '4': { name: '패드', p: ['gumon', 'insta_gm'] }
   };
   function getPhone() {
     var q = (location.search.match(/[?&]p=([1234])/) || [])[1];
