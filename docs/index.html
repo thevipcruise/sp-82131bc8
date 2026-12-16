@@ -166,14 +166,6 @@ details .row, details textarea { margin-top: 8px; }
       navigator.clipboard.writeText(text).then(function () { toast(label + ' 복사됨'); }, fallback);
     } catch (e) { fallback(); }
   }
-  function copyQuiet(text) {   // 누르는 순간 조용히 복사 (화면이 넘어가기 전에 끝나게 옛 방식으로)
-    var ta = document.createElement('textarea');
-    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
-    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-    document.body.removeChild(ta);
-    return ok;
-  }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -204,8 +196,7 @@ details .row, details textarea { margin-top: 8px; }
   function igLink(cls, text, deep, web) {
     var a = el('a', cls, text); a.rel = 'noopener'; a.href = web; a.target = '_blank';
     a.onclick = function () {   // 누르는 순간 이 폰에서 되는 방식으로 주소를 정한다
-      // 12-16 「되다가 안되기도 하던데.. 주소복사는 괜찮네」 — 열면서 주소도 복사해 둔다. 첫 화면으로 빠지면 인터넷 주소창에 붙여넣기만 하면 된다
-      if (/\/p\//.test(web) && copyQuiet(web)) toast('주소도 복사했어요. 안 열리면 주소창에 붙여넣으세요');
+      // 12-17 「댓글 복사 버튼 눌렀는데 사이트주소 나옴」 — 열 때 주소를 자동 복사하면 먼저 복사한 댓글을 덮어쓴다. 여기서는 아무것도 복사하지 않는다
       a.href = igHref(ig.way, web, deep);
       a.target = ig.way === 'web' ? '_blank' : '_self';
     };
@@ -440,7 +431,7 @@ details .row, details textarea { margin-top: 8px; }
     var cm = el('textarea'); cm.rows = 3; cm.id = 'cm-' + c.id; cm.value = c.comment || '';
     s2.appendChild(cm);
     var cb = el('button', 'primary', '댓글 복사');
-    cb.onclick = function () { copy(cm.value, '댓글'); };
+    cb.onclick = function () { if (!cm.value.trim()) return toast('이 카드는 댓글이 비어 있어요 (건너뛰기 권장)'); copy(cm.value, '댓글'); };
     s2.appendChild(cb);
     card.appendChild(s2);
     var t1; cm.oninput = function () { clearTimeout(t1); t1 = setTimeout(function () { save(c.id, { comment: cm.value }); }, 800); };
@@ -486,7 +477,7 @@ details .row, details textarea { margin-top: 8px; }
     s2.appendChild(cm);
     s2.appendChild(el('div', 'title', c.commentKo ? '뜻: ' + c.commentKo : ''));
     var cb = el('button', 'primary', '댓글 복사');
-    cb.onclick = function () { copy(cm.value, '댓글'); };
+    cb.onclick = function () { if (!cm.value.trim()) return toast('이 카드는 댓글이 비어 있어요 (건너뛰기 권장)'); copy(cm.value, '댓글'); };
     s2.appendChild(cb);
     card.appendChild(s2);
     var t1; cm.oninput = function () { clearTimeout(t1); t1 = setTimeout(function () { save(c.id, { comment: cm.value }); }, 800); };
@@ -526,7 +517,7 @@ details .row, details textarea { margin-top: 8px; }
     var cm = el('textarea'); cm.rows = 4; cm.id = 'cm-' + c.id; cm.value = c.comment || '';
     s2.appendChild(cm);
     var cb = el('button', 'primary', '댓글 복사');
-    cb.onclick = function () { copy(cm.value, '댓글'); };
+    cb.onclick = function () { if (!cm.value.trim()) return toast('이 카드는 댓글이 비어 있어요 (건너뛰기 권장)'); copy(cm.value, '댓글'); };
     s2.appendChild(cb);
     card.appendChild(s2);
     var t1; cm.oninput = function () { clearTimeout(t1); t1 = setTimeout(function () { save(c.id, { comment: cm.value }); }, 800); };
