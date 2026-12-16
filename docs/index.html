@@ -166,6 +166,14 @@ details .row, details textarea { margin-top: 8px; }
       navigator.clipboard.writeText(text).then(function () { toast(label + ' 복사됨'); }, fallback);
     } catch (e) { fallback(); }
   }
+  function copyQuiet(text) {   // 누르는 순간 조용히 복사 (화면이 넘어가기 전에 끝나게 옛 방식으로)
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
   function el(tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -185,17 +193,7 @@ details .row, details textarea { margin-top: 8px; }
   var IG_KEY = 'seoichu-ig-open';
   var IG_ANDROID = /Android/i.test(navigator.userAgent);
   var IG_WAYS = IG_ANDROID ? ['web', 'chrome'] : ['web', 'media'];
-  var ig = { way: 'web', ok: false, log: [] };
-  try { var _ig = JSON.parse(localStorage.getItem(IG_KEY) || 'null'); if (_ig && IG_WAYS.indexOf(_ig.way) >= 0) ig = _ig; } catch (e) {}
-  function igSave(result) {
-    ig.log = (ig.log || []).concat([{ t: Date.now(), way: ig.way, r: result }]).slice(-12);
-    if (result === 'ok') ig.ok = true;
-    else { ig.ok = false; ig.way = IG_WAYS[(IG_WAYS.indexOf(ig.way) + 1) % IG_WAYS.length]; }
-    try { localStorage.setItem(IG_KEY, JSON.stringify(ig)); } catch (e) {}
-    // PC 에서도 어느 방식이 됐는지 볼 수 있게 폰 표시에 같이 싣는다 (암호화된 state)
-    state['_ig_' + devId()] = { t: Date.now(), key: '', way: ig.way, ok: ig.ok, log: ig.log, ua: navigator.userAgent };
-    persist(); schedulePush();
-  }
+  var ig = { way: 'web', ok: false, log: [] };   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
   function igHref(way, web, deep) {
     var path = web.replace(/^https:\/\//, '');
     if (way === 'chrome') return 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
@@ -203,41 +201,26 @@ details .row, details textarea { margin-top: 8px; }
     if (way === 'media' && deep) return deep;
     return web;
   }
-  var igWaiting = false;
-  function igAsk() {
-    if (!igWaiting || document.hidden) return;
-    igWaiting = false;
-    if (ig.ok || $('igAsk')) return;
-    var bar = el('div'); bar.id = 'igAsk';
-    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:9;background:var(--surface);color:var(--ink);border:2px solid var(--sea);border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:596px;margin:0 auto';
-    bar.appendChild(el('div', '', '인스타 게시물이 잘 열렸어요?'));
-    var row = el('div', 'row'); row.style.marginTop = '8px';
-    var no = el('button', '', '안 열렸어요'), yes = el('button', 'primary', '잘 열렸어요');
-    no.onclick = function () { bar.remove(); igSave('fail'); notice(IG_HELP); $('notice').style.whiteSpace = 'pre-line'; window.scrollTo(0, 0); };
-    yes.onclick = function () { bar.remove(); igSave('ok'); toast('앞으로 이 방법으로 열게요'); };
-    row.appendChild(no); row.appendChild(yes); bar.appendChild(row);
-    document.body.appendChild(bar);
-  }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(igAsk, 400); });
   function igLink(cls, text, deep, web) {
     var a = el('a', cls, text); a.rel = 'noopener'; a.href = web; a.target = '_blank';
     a.onclick = function () {   // 누르는 순간 이 폰에서 되는 방식으로 주소를 정한다
-      var old = $('igAsk'); if (old) old.remove();
+      // 12-16 「되다가 안되기도 하던데.. 주소복사는 괜찮네」 — 열면서 주소도 복사해 둔다. 첫 화면으로 빠지면 인터넷 주소창에 붙여넣기만 하면 된다
+      if (/\/p\//.test(web) && copyQuiet(web)) toast('주소도 복사했어요. 안 열리면 주소창에 붙여넣으세요');
       a.href = igHref(ig.way, web, deep);
       a.target = ig.way === 'web' ? '_blank' : '_self';
-      igWaiting = true;
-      setTimeout(igAsk, 3500);   // 아무 일도 안 일어나면 이 화면이 그대로다 → 그때도 묻는다
     };
     return a;
   }
   // 2026-12-16 사용자 「인터넷 창 팝업이 뜨더니 그냥 메인화면으로 가」 = 안드로이드 인스타 앱의 알려진 오류(링크를 무시하고 첫 화면을 연다 · 2026-05 v430 무렵부터 되풀이). 주소로는 못 고친다
   //   → 앱이 링크를 가로채지 않게 끄면 인터넷 창에 게시물이 그대로 뜨고, 안 되면 아이디를 복사해 앱에서 찾는다
-  var IG_HELP = '인스타 첫 화면으로 가면 (한 번만 하면 돼요)\n① 폰 설정 › 애플리케이션 › Instagram › 기본으로 설정 › 「지원되는 링크 열기」 끄기\n② 여기서 「게시물 열기」 → 인터넷 창에 게시물이 떠요\n③ 처음 한 번 인스타에 로그인하고, 거기서 ♡와 댓글을 달아요\n급할 때: 「아이디 복사」 → 인스타 앱 돋보기에 붙여넣기 → 맨 위쪽 글';
+  var IG_HELP = '인스타 첫 화면으로 가면 (한 번만 하면 돼요)\n① 폰 설정 › 애플리케이션 › Instagram › 기본으로 설정 › 「지원되는 링크 열기」 끄기\n② 여기서 「게시물 열기」 → 인터넷 창에 게시물이 떠요\n③ 처음 한 번 인스타에 로그인하고, 거기서 ♡와 댓글을 달아요\n그래도 첫 화면이면: 「주소 복사」 → 인터넷 주소창에 붙여넣기\n앱에서 찾으려면: 「아이디 복사」 → 인스타 앱 돋보기에 붙여넣기 → 맨 위쪽 글';
   function igCopy(web, username) {
-    var box = el('div'), row = el('div'); row.style.cssText = 'display:flex;gap:16px;flex-wrap:wrap;font-size:14px';
+    var box = el('div'), row = el('div');
+    var big = el('button', '', '주소 복사 (주소창에 붙여넣기)'); big.style.width = '100%'; big.onclick = function () { copy(web, '주소'); };
+    box.appendChild(big);
+    row.style.cssText = 'display:flex;gap:16px;flex-wrap:wrap;font-size:14px';
     var help = el('div', 'notice', IG_HELP); help.hidden = true; help.style.whiteSpace = 'pre-line';
-    [['아이디 복사', function () { copy(username, '아이디'); }], ['주소 복사', function () { copy(web, '주소'); }],
-     ['첫 화면으로 가요', function () { help.hidden = !help.hidden; }]].forEach(function (x) {
+    [['아이디 복사', function () { copy(username, '아이디'); }], ['첫 화면으로 가요', function () { help.hidden = !help.hidden; }]].forEach(function (x) {
       var a = el('a', '', x[0]); a.href = '#'; a.style.cssText = 'color:var(--sea);padding:8px 0';
       a.onclick = function (e) { e.preventDefault(); x[1](); }; row.appendChild(a);
     });
