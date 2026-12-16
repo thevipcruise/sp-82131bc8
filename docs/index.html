@@ -179,36 +179,64 @@ details .row, details textarea { margin-top: 8px; }
     for (var i = 0; i < code.length; i++) { var k = A.indexOf(code[i]); if (k < 0) return ''; n = n * 64n + BigInt(k); }
     return n.toString();
   }
+  // 2026-12-16 사용자 「폰에서 계속 인스타로 넘어갈 때 에러 · 인스타 댓글을 계속 못 달았어」
+  //   인스타 앱에 바로 넘기는 방식(11-09~11-23 네 번)은 폰에 따라 첫 화면으로 가거나 막혔다 → 11-09 전에 게시물까지 가던 보통 웹 주소를 기본으로 되돌린다.
+  //   돌아오면 아래쪽에서 「잘 열렸어요?」를 한 번 묻고, 안 열렸다고 하면 다음 방식으로 바꾼다. 된 방식은 이 폰이 기억하고 다시 묻지 않는다.
+  var IG_KEY = 'seoichu-ig-open';
+  var IG_ANDROID = /Android/i.test(navigator.userAgent);
+  var IG_WAYS = IG_ANDROID ? ['web', 'chrome', 'app', 'media'] : ['web', 'media'];
+  var ig = { way: 'web', ok: false, log: [] };
+  try { var _ig = JSON.parse(localStorage.getItem(IG_KEY) || 'null'); if (_ig && IG_WAYS.indexOf(_ig.way) >= 0) ig = _ig; } catch (e) {}
+  function igSave(result) {
+    ig.log = (ig.log || []).concat([{ t: Date.now(), way: ig.way, r: result }]).slice(-12);
+    if (result === 'ok') ig.ok = true;
+    else { ig.ok = false; ig.way = IG_WAYS[(IG_WAYS.indexOf(ig.way) + 1) % IG_WAYS.length]; }
+    try { localStorage.setItem(IG_KEY, JSON.stringify(ig)); } catch (e) {}
+    // PC 에서도 어느 방식이 됐는지 볼 수 있게 폰 표시에 같이 싣는다 (암호화된 state)
+    state['_ig_' + devId()] = { t: Date.now(), key: '', way: ig.way, ok: ig.ok, log: ig.log, ua: navigator.userAgent };
+    persist(); schedulePush();
+  }
+  function igHref(way, web, deep) {
+    var path = web.replace(/^https:\/\//, '');
+    if (way === 'chrome') return 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+    if (way === 'app') return 'intent://' + path + '#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
+    if (way === 'media' && deep) return deep;
+    return web;
+  }
+  var igWaiting = false;
+  function igAsk() {
+    if (!igWaiting || document.hidden) return;
+    igWaiting = false;
+    if (ig.ok || $('igAsk')) return;
+    var bar = el('div'); bar.id = 'igAsk';
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:14px;z-index:9;background:var(--surface);color:var(--ink);border:2px solid var(--sea);border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:596px;margin:0 auto';
+    bar.appendChild(el('div', '', '인스타 게시물이 잘 열렸어요?'));
+    var row = el('div', 'row'); row.style.marginTop = '8px';
+    var no = el('button', '', '안 열렸어요'), yes = el('button', 'primary', '잘 열렸어요');
+    no.onclick = function () { bar.remove(); igSave('fail'); toast('여는 방법을 바꿨어요. 다시 눌러 보세요'); };
+    yes.onclick = function () { bar.remove(); igSave('ok'); toast('앞으로 이 방법으로 열게요'); };
+    row.appendChild(no); row.appendChild(yes); bar.appendChild(row);
+    document.body.appendChild(bar);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(igAsk, 400); });
   function igLink(cls, text, deep, web) {
-    // 홈 화면 아이콘(독립 실행 웹앱)에서는 코드로 주소를 바꾸면 앱 주소가 막히는 폰이 있어서, 버튼 자체가 앱 주소(instagram://)를 가리키게 하고 그대로 누르게 한다.
-    // 앱이 안 열려서 이 화면이 그대로면 1.5초 뒤에 웹 주소로 간다.
-    // 안드로이드는 intent 주소(패키지를 콕 집음)로 보내면 「어떤 브라우저로 열까요」 팝업 없이 인스타 앱이 바로 열린다. 앱이 없으면 웹 주소로 간다.
-    var href = deep || web, intent = false;
-    if (deep && /Android/i.test(navigator.userAgent)) {
-      intent = true;
-      // 2026-11-20 사용자 「인터넷 창 떴다 앱인데 그 게시물로 안 가져」 (홈 화면 아이콘) — https 주소 intent 를 폰이 앱으로 못 넘기면
-      //   「대신 열 웹 주소」(browser_fallback_url)로 인터넷 창이 열리고, 인스타 웹이 앱 첫 화면으로만 보냈다.
-      //   → 인스타 앱 전용 주소(instagram://media?id=…·user?username=…)를 앱 지정 intent 로 · 웹으로 빠지는 길은 없앤다 (안 열리면 아래 「웹으로」 작은 글씨)
-      // 2026-11-21 사용자 「인터넷창 거쳐서 어플에 가면서 해당 게시물로 안 가져」 — instagram://media?id=… 는 요즘 인스타 앱이 게시물로 안 보내고 첫 화면만 연다.
-      //   → 인스타 앱이 공유 링크로 받는 그 주소(https://www.instagram.com/p/코드/ · /아이디/)를 인스타 앱에 콕 집어 넘긴다. 웹으로 빠지는 길(browser_fallback_url)은 여전히 없음.
-      href = 'intent://' + web.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.instagram.android;end';
-    }
-    var a = el('a', cls, text); a.href = href; a.rel = 'noopener';
-    if (intent) {                                   // 앱이 안 열릴 때만 쓰는 작은 웹 링크 (단추 옆)
-      var box = el('span', '', ''); box.style.display = 'inline-flex'; box.style.alignItems = 'center'; box.style.gap = '8px';
-      var w = el('a', '', '웹으로'); w.href = web; w.rel = 'noopener'; w.style.fontSize = '12px'; w.style.color = '#888';
-      box.appendChild(a); box.appendChild(w);
-      return box;
-    }
-    // 2026-11-19 사용자 「게시물로 이동하면 인터넷창에 한번 걸려」 — 안드로이드 intent 는 앱이 없을 때 스스로 웹으로 간다.
-    //   그런데 1.5초 타이머가 앱이 뜨는 중에도 웹 주소로 바꿔 인터넷 창이 한 번 더 열렸다 → intent 일 때는 타이머를 쓰지 않는다.
-    if (deep && !intent) a.onclick = function () {
-      var hidden = false;
-      var onVis = function () { if (document.hidden) hidden = true; };
-      document.addEventListener('visibilitychange', onVis);
-      setTimeout(function () { document.removeEventListener('visibilitychange', onVis); if (!hidden && !document.hidden) window.location.href = web; }, 1500);
+    var a = el('a', cls, text); a.rel = 'noopener'; a.href = web; a.target = '_blank';
+    a.onclick = function () {   // 누르는 순간 이 폰에서 되는 방식으로 주소를 정한다
+      var old = $('igAsk'); if (old) old.remove();
+      a.href = igHref(ig.way, web, deep);
+      a.target = ig.way === 'web' ? '_blank' : '_self';
+      igWaiting = true;
+      setTimeout(igAsk, 3500);   // 아무 일도 안 일어나면 이 화면이 그대로다 → 그때도 묻는다
     };
     return a;
+  }
+  function igCopy(web) {   // 어떤 방식도 안 될 때 쓰는 길 · 되는 방식을 잘못 골랐을 때 바꾸는 길
+    var row = el('div'); row.style.cssText = 'display:flex;gap:16px;font-size:13px';
+    var c1 = el('a', '', '게시물 주소 복사'), c2 = el('a', '', '안 열려요 (다른 방법으로)');
+    [c1, c2].forEach(function (x) { x.href = '#'; x.style.cssText = 'color:var(--muted);padding:6px 0'; row.appendChild(x); });
+    c1.onclick = function (e) { e.preventDefault(); copy(web, '주소'); };
+    c2.onclick = function (e) { e.preventDefault(); var old = $('igAsk'); if (old) old.remove(); igSave('fail'); toast('여는 방법을 바꿨어요. 다시 눌러 보세요'); };
+    return row;
   }
   function mobile(url) { return String(url || '').replace('://blog.naver.com', '://m.blog.naver.com'); }
 
@@ -314,7 +342,7 @@ details .row, details textarea { margin-top: 8px; }
       if (s.key !== cardKey(c)) { delete state[c.id]; return; }
       Object.keys(s).forEach(function (k) { if (k !== 'key') c[k] = s[k]; });
     });
-    Object.keys(state).forEach(function (id) { if (!ids[id]) delete state[id]; });
+    Object.keys(state).forEach(function (id) { if (!ids[id] && id.indexOf('_ig_') !== 0) delete state[id]; });
     persist();
   }
 
@@ -412,24 +440,9 @@ details .row, details textarea { margin-top: 8px; }
     var l1 = el('div', 'lbl'); l1.innerHTML = '<b>①</b> 게시물 보고 ♡ 좋아요';
     s1.appendChild(l1);
     var mid = igMediaId(String(c.postCode || '').slice(0, 11));
-    s1.appendChild(igLink('btn primary', '게시물 열기 (인스타 앱)', mid ? 'instagram://media?id=' + mid : '', 'https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
+    s1.appendChild(igLink('btn primary', '게시물 열기', mid ? 'instagram://media?id=' + mid : '', 'https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
 
-    // 2026-11-23 사용자 「인스타가 또 안 넘어가 · 게시물로 안 감」 — 세 번 고쳐도 안 돼서, 폰에서 실제로 게시물까지 가는 방식을 고르려고 시험 링크 6개를 잠깐 붙인다 (고른 뒤 지움)
-    (function () {
-      var code = encodeURIComponent(c.postCode), path = 'www.instagram.com/p/' + code + '/';
-      var tries = [
-        ['1', 'https://' + path, true],
-        ['2', 'https://' + path, false],
-        ['3', 'intent://' + path + '#Intent;scheme=https;package=com.instagram.android;end', false],
-        ['4', 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.instagram.android;end', false],
-        ['5', mid ? 'instagram://media?id=' + mid : 'instagram://', false],
-        ['6', 'https://instagram.com/p/' + code + '/', true],
-      ];
-      var row = el('div', '', ''); row.style.cssText = 'margin-top:6px;font-size:13px;color:#888;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
-      row.appendChild(el('span', '', '안 되면 시험:'));
-      tries.forEach(function (t) { var a = el('a', '', t[0]); a.href = t[1]; if (t[2]) a.target = '_blank'; a.rel = 'noopener'; a.style.cssText = 'display:inline-block;min-width:28px;padding:4px 8px;border:1px solid #ccc;border-radius:6px;text-align:center;color:#333;text-decoration:none'; row.appendChild(a); });
-      s1.appendChild(row);
-    })();
+    s1.appendChild(igCopy('https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
     card.appendChild(s1);
 
     var s2 = el('div', 'step');
