@@ -184,7 +184,7 @@ details .row, details textarea { margin-top: 8px; }
   //   돌아오면 아래쪽에서 「잘 열렸어요?」를 한 번 묻고, 안 열렸다고 하면 다음 방식으로 바꾼다. 된 방식은 이 폰이 기억하고 다시 묻지 않는다.
   var IG_KEY = 'seoichu-ig-open';
   var IG_ANDROID = /Android/i.test(navigator.userAgent);
-  var IG_WAYS = IG_ANDROID ? ['web', 'chrome', 'app', 'media'] : ['web', 'media'];
+  var IG_WAYS = IG_ANDROID ? ['web', 'chrome'] : ['web', 'media'];
   var ig = { way: 'web', ok: false, log: [] };
   try { var _ig = JSON.parse(localStorage.getItem(IG_KEY) || 'null'); if (_ig && IG_WAYS.indexOf(_ig.way) >= 0) ig = _ig; } catch (e) {}
   function igSave(result) {
@@ -213,7 +213,7 @@ details .row, details textarea { margin-top: 8px; }
     bar.appendChild(el('div', '', '인스타 게시물이 잘 열렸어요?'));
     var row = el('div', 'row'); row.style.marginTop = '8px';
     var no = el('button', '', '안 열렸어요'), yes = el('button', 'primary', '잘 열렸어요');
-    no.onclick = function () { bar.remove(); igSave('fail'); toast('여는 방법을 바꿨어요. 다시 눌러 보세요'); };
+    no.onclick = function () { bar.remove(); igSave('fail'); notice(IG_HELP); $('notice').style.whiteSpace = 'pre-line'; window.scrollTo(0, 0); };
     yes.onclick = function () { bar.remove(); igSave('ok'); toast('앞으로 이 방법으로 열게요'); };
     row.appendChild(no); row.appendChild(yes); bar.appendChild(row);
     document.body.appendChild(bar);
@@ -230,13 +230,19 @@ details .row, details textarea { margin-top: 8px; }
     };
     return a;
   }
-  function igCopy(web) {   // 어떤 방식도 안 될 때 쓰는 길 · 되는 방식을 잘못 골랐을 때 바꾸는 길
-    var row = el('div'); row.style.cssText = 'display:flex;gap:16px;font-size:13px';
-    var c1 = el('a', '', '게시물 주소 복사'), c2 = el('a', '', '안 열려요 (다른 방법으로)');
-    [c1, c2].forEach(function (x) { x.href = '#'; x.style.cssText = 'color:var(--muted);padding:6px 0'; row.appendChild(x); });
-    c1.onclick = function (e) { e.preventDefault(); copy(web, '주소'); };
-    c2.onclick = function (e) { e.preventDefault(); var old = $('igAsk'); if (old) old.remove(); igSave('fail'); toast('여는 방법을 바꿨어요. 다시 눌러 보세요'); };
-    return row;
+  // 2026-12-16 사용자 「인터넷 창 팝업이 뜨더니 그냥 메인화면으로 가」 = 안드로이드 인스타 앱의 알려진 오류(링크를 무시하고 첫 화면을 연다 · 2026-05 v430 무렵부터 되풀이). 주소로는 못 고친다
+  //   → 앱이 링크를 가로채지 않게 끄면 인터넷 창에 게시물이 그대로 뜨고, 안 되면 아이디를 복사해 앱에서 찾는다
+  var IG_HELP = '인스타 첫 화면으로 가면 (한 번만 하면 돼요)\n① 폰 설정 › 애플리케이션 › Instagram › 기본으로 설정 › 「지원되는 링크 열기」 끄기\n② 여기서 「게시물 열기」 → 인터넷 창에 게시물이 떠요\n③ 처음 한 번 인스타에 로그인하고, 거기서 ♡와 댓글을 달아요\n급할 때: 「아이디 복사」 → 인스타 앱 돋보기에 붙여넣기 → 맨 위쪽 글';
+  function igCopy(web, username) {
+    var box = el('div'), row = el('div'); row.style.cssText = 'display:flex;gap:16px;flex-wrap:wrap;font-size:14px';
+    var help = el('div', 'notice', IG_HELP); help.hidden = true; help.style.whiteSpace = 'pre-line';
+    [['아이디 복사', function () { copy(username, '아이디'); }], ['주소 복사', function () { copy(web, '주소'); }],
+     ['첫 화면으로 가요', function () { help.hidden = !help.hidden; }]].forEach(function (x) {
+      var a = el('a', '', x[0]); a.href = '#'; a.style.cssText = 'color:var(--sea);padding:8px 0';
+      a.onclick = function (e) { e.preventDefault(); x[1](); }; row.appendChild(a);
+    });
+    box.appendChild(row); box.appendChild(help);
+    return box;
   }
   function mobile(url) { return String(url || '').replace('://blog.naver.com', '://m.blog.naver.com'); }
 
@@ -442,7 +448,7 @@ details .row, details textarea { margin-top: 8px; }
     var mid = igMediaId(String(c.postCode || '').slice(0, 11));
     s1.appendChild(igLink('btn primary', '게시물 열기', mid ? 'instagram://media?id=' + mid : '', 'https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
 
-    s1.appendChild(igCopy('https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
+    s1.appendChild(igCopy('https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/', c.username));
     card.appendChild(s1);
 
     var s2 = el('div', 'step');
