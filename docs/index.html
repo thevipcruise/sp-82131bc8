@@ -404,9 +404,9 @@ details .row, details textarea { margin-top: 8px; }
   }
 
   // ---------- 인스타 쉬어 가기 (2026-12-17 사용자 「50개인가 연달아 계속 했더니 또 막힘」 — 실제 24분에 62개) ----------
-  //   계정마다 10개 연달아 하고 3분 쉬기 · 하루 20개 · 막히면 3일 쉬기 (사용자 「한개에 2분은 너무 느려, 10개하고 3분 쉬고」). 숫자는 인스타 공식 기준이 아니라 우리가 조심스럽게 잡은 값.
+  //   계정마다 10개 연달아 하고 3분 쉬기 · 하루 30개 · 막히면 3일 쉬기 (사용자 「한개에 2분은 너무 느려, 10개하고 3분 쉬고」). 숫자는 인스타 공식 기준이 아니라 우리가 조심스럽게 잡은 값.
   //   기록은 state 의 _ig_pace_계정 (폰끼리 합쳐짐 · _ig_ 로 시작하면 지워지지 않음)
-  var IG_DAY = 20, IG_SET = 10, IG_GAP = 180000, IG_REST = 3 * 86400000;
+  var IG_DAY = 30, IG_SET = 10, IG_GAP = 180000, IG_REST = 3 * 86400000;
   var IG_FIRST = { insta: Date.parse('2026-12-17T23:30:00+09:00') + IG_REST };   // 12-17 막힘 → 12-20 밤까지
   function dayKey() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function pace(p) {
@@ -756,7 +756,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'e8cf0484';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = 'f4e15e34';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
