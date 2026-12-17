@@ -97,6 +97,7 @@ details .row, details textarea { margin-top: 8px; }
     <div class="stamp" id="stamp"></div>
     <div class="filters" id="filters"></div>
   </header>
+  <div id="igBar"></div>
   <div class="notice" id="notice" hidden></div>
   <div class="notice" id="phonePick" hidden>
     <b>이 폰에 맞는 카드만 보고 싶으면 골라 주세요.</b> 고르지 않아도 위쪽 탭을 눌러 계정을 고를 수 있어요.
@@ -396,11 +397,61 @@ details .row, details textarea { margin-top: 8px; }
     var skip = el('button', '', '건너뛰기');
     var fin = el('button', 'primary', '완료');
     skip.onclick = function () { save(c.id, { closed: 'skip' }); };
-    fin.onclick = function () { save(c.id, { closed: 'done' }); toast('완료!'); };
+    fin.onclick = function () { if (c.type === 'insta') igDid(c); save(c.id, { closed: 'done' }); toast('완료!'); };
     var nev = neverBtn(c);
     end.appendChild(nev); end.appendChild(skip); end.appendChild(fin);
     return { row: end, skip: skip, fin: fin, nev: nev };
   }
+
+  // ---------- 인스타 쉬어 가기 (2026-12-17 사용자 「50개인가 연달아 계속 했더니 또 막힘」 — 실제 24분에 62개) ----------
+  //   계정마다 하루 10개 · 하나 하고 2분 쉬기 · 막히면 3일 쉬기. 숫자는 인스타 공식 기준이 아니라 우리가 조심스럽게 잡은 값.
+  //   기록은 state 의 _ig_pace_계정 (폰끼리 합쳐짐 · _ig_ 로 시작하면 지워지지 않음)
+  var IG_DAY = 10, IG_GAP = 120000, IG_REST = 3 * 86400000;
+  var IG_FIRST = { insta: Date.parse('2026-12-17T23:30:00+09:00') + IG_REST };   // 12-17 막힘 → 12-20 밤까지
+  function dayKey() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function pace(p) {
+    var s = state['_ig_pace_' + p] || {}, today = s.day === dayKey();
+    return { ids: today ? (s.ids || []) : [], last: s.last || 0, rest: s.rest != null ? s.rest : (IG_FIRST[p] || 0) };
+  }
+  function setPace(p, patch) {
+    var a = pace(p);
+    state['_ig_pace_' + p] = Object.assign({ key: '', day: dayKey(), ids: a.ids, last: a.last, rest: a.rest }, patch, { t: Date.now() });
+    persist(); schedulePush(); renderPace();
+  }
+  function restText(t) { var d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hhmm(d); }
+  function leftText(ms) { var x = Math.ceil(ms / 1000); return Math.floor(x / 60) + '분 ' + (x % 60) + '초'; }
+  var igOver = {};   // 사용자가 「그래도 할게요」를 고른 카드
+  function igMay(c) {
+    var a = pace(c.profile), now = Date.now();
+    if (a.ids.indexOf(c.id) >= 0 || igOver[c.id]) return true;   // 이미 시작한 카드는 몇 번이든
+    var name = PROFILE_LABEL[c.profile] || '인스타';
+    if (a.rest > now) { if (!confirm(name + '는 막혀서 쉬는 중이에요 (' + restText(a.rest) + '까지).\n지금 하면 더 오래 막힐 수 있어요. 그래도 할까요?')) return false; igOver[c.id] = 1; return true; }
+    if (a.ids.length >= IG_DAY) { if (!confirm(name + '는 오늘 ' + a.ids.length + '개를 했어요. 더 하면 막힐 수 있어요.\n그래도 할까요?')) return false; }
+    if (now - a.last < IG_GAP) { toast('천천히요. ' + leftText(IG_GAP - (now - a.last)) + ' 뒤에 다음 카드를 해 주세요'); return false; }
+    if (a.ids.length >= IG_DAY) igOver[c.id] = 1;
+    return true;
+  }
+  function igDid(c) {
+    var a = pace(c.profile);
+    if (a.ids.indexOf(c.id) < 0) setPace(c.profile, { ids: a.ids.concat(c.id), last: Date.now() });
+  }
+  function renderPace() {
+    var box = $('igBar'), ph = getPhone(), now = Date.now(); box.innerHTML = '';
+    (ph && PHONES[ph] ? PHONES[ph].p : TAB_ORDER).forEach(function (p) {
+      if (p.indexOf('insta') !== 0 || (filter !== 'all' && filter !== p)) return;
+      var a = pace(p), wait = IG_GAP - (now - a.last), row = el('div', 'notice');
+      row.appendChild(el('span', '', (PROFILE_LABEL[p] || p) + ' · ' + (a.rest > now ? '막혀서 쉬는 중 · ' + restText(a.rest) + '까지 댓글·좋아요·팔로우 하지 않기' :
+        '오늘 ' + a.ids.length + '/' + IG_DAY + (a.ids.length >= IG_DAY ? ' · 오늘은 여기까지' : wait > 0 ? ' · 다음 카드는 ' + leftText(wait) + ' 뒤' : ' · 지금 해도 돼요')) + ' '));
+      var b = el('a', '', a.rest > now ? '쉬기 풀기' : '막혔어요'); b.href = '#'; b.style.cssText = 'color:var(--sea);white-space:nowrap';
+      b.onclick = function (e) {
+        e.preventDefault();
+        if (a.rest > Date.now()) { if (confirm('막힌 게 풀렸나요? 쉬기를 끝낼게요.')) setPace(p, { rest: 0 }); }
+        else if (confirm('이 계정을 3일 동안 쉬게 할까요?')) setPace(p, { rest: Date.now() + IG_REST });
+      };
+      row.appendChild(b); box.appendChild(row);
+    });
+  }
+  setInterval(function () { if (!document.hidden && allCards.length) renderPace(); }, 5000);
 
   // 인스타 카드: 게시물 열기(♡) → 댓글 복사 (팔로우는 반응 온 뒤 PC 비서 ④에서)
   function buildInsta(c) {
@@ -422,7 +473,9 @@ details .row, details textarea { margin-top: 8px; }
     var l1 = el('div', 'lbl'); l1.innerHTML = '<b>①</b> 게시물 보고 ♡ 좋아요';
     s1.appendChild(l1);
     var mid = igMediaId(String(c.postCode || '').slice(0, 11));
-    s1.appendChild(igLink('btn primary', '게시물 열기', mid ? 'instagram://media?id=' + mid : '', 'https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/'));
+    var open = igLink('btn primary', '게시물 열기', mid ? 'instagram://media?id=' + mid : '', 'https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/');
+    var go = open.onclick; open.onclick = function (e) { if (!igMay(c)) { e.preventDefault(); return; } go(); };
+    s1.appendChild(open);
 
     s1.appendChild(igCopy('https://www.instagram.com/p/' + encodeURIComponent(c.postCode) + '/', c.username));
     card.appendChild(s1);
@@ -433,7 +486,7 @@ details .row, details textarea { margin-top: 8px; }
     var cm = el('textarea'); cm.rows = 3; cm.id = 'cm-' + c.id; cm.value = c.comment || '';
     s2.appendChild(cm);
     var cb = el('button', 'primary', '댓글 복사');
-    cb.onclick = function () { if (!cm.value.trim()) return toast('이 카드는 댓글이 비어 있어요 (건너뛰기 권장)'); copy(cm.value, '댓글'); };
+    cb.onclick = function () { if (!cm.value.trim()) return toast('이 카드는 댓글이 비어 있어요 (건너뛰기 권장)'); if (!igMay(c)) return; copy(cm.value, '댓글'); igDid(c); };
     s2.appendChild(cb);
     card.appendChild(s2);
     var t1; cm.oninput = function () { clearTimeout(t1); t1 = setTimeout(function () { save(c.id, { comment: cm.value }); }, 800); };
@@ -578,7 +631,7 @@ details .row, details textarea { margin-top: 8px; }
   }
 
   function render() {
-    renderFilters();
+    renderFilters(); renderPace();
     var list = $('list');
     var shown = cards.filter(visible).sort(sortKey);
     var keep = {};
@@ -702,7 +755,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'fa49d0b6';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = 'bb17ba5d';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
