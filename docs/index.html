@@ -404,37 +404,36 @@ details .row, details textarea { margin-top: 8px; }
   }
 
   // ---------- 인스타 쉬어 가기 (2026-12-17 사용자 「50개인가 연달아 계속 했더니 또 막힘」 — 실제 24분에 62개) ----------
-  //   계정마다 10개 연달아 하고 3분 쉬기 · 하루 30개 · 막히면 3일 쉬기 (사용자 「한개에 2분은 너무 느려, 10개하고 3분 쉬고」). 숫자는 인스타 공식 기준이 아니라 우리가 조심스럽게 잡은 값.
+  //   계정마다 10개 연달아 하고 3분 쉬기 → 10개 더 하고 1시간 쉬기 → 되풀이 · 하루 한도 없음 · 막히면 3일 쉬기 (12-18 사용자가 정함). 숫자는 인스타 공식 기준이 아니라 우리가 조심스럽게 잡은 값.
   //   기록은 state 의 _ig_pace_계정 (폰끼리 합쳐짐 · _ig_ 로 시작하면 지워지지 않음)
-  var IG_DAY = 30, IG_SET = 10, IG_GAP = 180000, IG_REST = 3 * 86400000;
+  var IG_SET = 10, IG_GAP = 180000, IG_LONG = 3600000, IG_REST = 3 * 86400000;
   var IG_FIRST = { insta: Date.parse('2026-12-17T23:30:00+09:00') + IG_REST };   // 12-17 막힘 → 12-20 밤까지
   function dayKey() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function pace(p) {
     var s = state['_ig_pace_' + p] || {}, today = s.day === dayKey();
-    return { ids: today ? (s.ids || []) : [], last: s.last || 0, rest: s.rest != null ? s.rest : (IG_FIRST[p] || 0) };
+    return { ids: today ? (s.ids || []) : [], last: s.last || 0, n: s.n || 0, rest: s.rest != null ? s.rest : (IG_FIRST[p] || 0) };
   }
   function setPace(p, patch) {
     var a = pace(p);
-    state['_ig_pace_' + p] = Object.assign({ key: '', day: dayKey(), ids: a.ids, last: a.last, rest: a.rest }, patch, { t: Date.now() });
+    state['_ig_pace_' + p] = Object.assign({ key: '', day: dayKey(), ids: a.ids, last: a.last, n: a.n, rest: a.rest }, patch, { t: Date.now() });
     persist(); schedulePush(); renderPace();
   }
   function restText(t) { var d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hhmm(d); }
   function leftText(ms) { var x = Math.ceil(ms / 1000); return Math.floor(x / 60) + '분 ' + (x % 60) + '초'; }
   var igOver = {};   // 사용자가 「그래도 할게요」를 고른 카드
-  function waitMs(a) { return a.ids.length && a.ids.length % IG_SET === 0 ? Math.max(0, IG_GAP - (Date.now() - a.last)) : 0; }
+  // n = 이번 묶음에서 한 개수 (자정이 지나도 이어서 셈 · 1시간 넘게 쉬었으면 처음부터)
+  function waitMs(a) { var w = a.n >= 2 * IG_SET ? IG_LONG : a.n === IG_SET ? IG_GAP : 0; return Math.max(0, w - (Date.now() - a.last)); }
   function igMay(c) {
     var a = pace(c.profile), now = Date.now();
     if (a.ids.indexOf(c.id) >= 0 || igOver[c.id]) return true;   // 이미 시작한 카드는 몇 번이든
     var name = PROFILE_LABEL[c.profile] || '인스타';
     if (a.rest > now) { if (!confirm(name + '는 막혀서 쉬는 중이에요 (' + restText(a.rest) + '까지).\n지금 하면 더 오래 막힐 수 있어요. 그래도 할까요?')) return false; igOver[c.id] = 1; return true; }
-    if (a.ids.length >= IG_DAY) { if (!confirm(name + '는 오늘 ' + a.ids.length + '개를 했어요. 더 하면 막힐 수 있어요.\n그래도 할까요?')) return false; }
-    if (waitMs(a)) { toast(IG_SET + '개 했어요. ' + leftText(waitMs(a)) + ' 쉬고 이어서 해 주세요'); return false; }
-    if (a.ids.length >= IG_DAY) igOver[c.id] = 1;
+    if (waitMs(a)) { toast(a.n + '개 했어요. ' + leftText(waitMs(a)) + ' 쉬고 이어서 해 주세요'); return false; }
     return true;
   }
   function igDid(c) {
     var a = pace(c.profile);
-    if (a.ids.indexOf(c.id) < 0) setPace(c.profile, { ids: a.ids.concat(c.id), last: Date.now() });
+    if (a.ids.indexOf(c.id) < 0) setPace(c.profile, { ids: a.ids.concat(c.id), last: Date.now(), n: Date.now() - a.last >= IG_LONG ? 1 : a.n + 1 });
   }
   function renderPace() {
     var box = $('igBar'), ph = getPhone(), now = Date.now(); box.innerHTML = '';
@@ -442,7 +441,7 @@ details .row, details textarea { margin-top: 8px; }
       if (p.indexOf('insta') !== 0 || (filter !== 'all' && filter !== p)) return;
       var a = pace(p), wait = waitMs(a), row = el('div', 'notice');
       row.appendChild(el('span', '', (PROFILE_LABEL[p] || p) + ' · ' + (a.rest > now ? '막혀서 쉬는 중 · ' + restText(a.rest) + '까지 댓글·좋아요·팔로우 하지 않기' :
-        '오늘 ' + a.ids.length + '/' + IG_DAY + (a.ids.length >= IG_DAY ? ' · 오늘은 여기까지' : wait > 0 ? ' · ' + leftText(wait) + ' 쉬고 이어서' : ' · 지금 해도 돼요')) + ' '));
+        '오늘 ' + a.ids.length + '개' + (wait > 0 ? ' · ' + leftText(wait) + ' 쉬고 이어서' : ' · 지금 해도 돼요')) + ' '));
       var b = el('a', '', a.rest > now ? '쉬기 풀기' : '막혔어요'); b.href = '#'; b.style.cssText = 'color:var(--sea);white-space:nowrap';
       b.onclick = function (e) {
         e.preventDefault();
@@ -756,7 +755,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'f4e15e34';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = 'ff91067d';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
