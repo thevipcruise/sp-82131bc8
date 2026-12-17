@@ -150,20 +150,22 @@ details .row, details textarea { margin-top: 8px; }
   var $ = function (id) { return document.getElementById(id); };
   function toast(t) {
     var el = $('toast'); el.textContent = t; el.classList.add('show');
-    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 1600);
+    clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('show'); }, 2600);
   }
   function notice(t) { $('notice').textContent = t; $('notice').hidden = !t; }
   function copy(text, label) {
+    // 12-17 무엇이 복사됐는지 앞글자를 보여 준다 (주소인지 댓글인지 바로 알게)
+    var done = label + ' 복사됨: ' + text.replace(/\s+/g, ' ').slice(0, 22) + (text.length > 22 ? '…' : '');
     function fallback() {
       var ta = document.createElement('textarea');
       ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(ta);
-      toast(ok ? label + ' 복사됨' : '복사가 안 돼요. 글자를 길게 눌러 복사해 주세요');
+      toast(ok ? done : '복사가 안 돼요. 글자를 길게 눌러 복사해 주세요');
     }
     try {
-      navigator.clipboard.writeText(text).then(function () { toast(label + ' 복사됨'); }, fallback);
+      navigator.clipboard.writeText(text).then(function () { toast(done); }, fallback);
     } catch (e) { fallback(); }
   }
   function el(tag, cls, text) {
@@ -656,7 +658,7 @@ details .row, details textarea { margin-top: 8px; }
     $('lock').hidden = true; $('app').hidden = false; notice('');
     allCards = list;
     var d = new Date(j.updatedAt);
-    $('stamp').textContent = isNaN(d) ? '' : '카드 갱신 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    $('stamp').textContent = isNaN(d) ? '' : '카드 갱신 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · 화면 ' + 판;
     showCards();
   }
   $('passGo').onclick = function () { var p = $('pass').value.trim(); if (p) load(p); };
@@ -700,7 +702,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = '1121a';
+  var 판 = 'fa49d0b6';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
