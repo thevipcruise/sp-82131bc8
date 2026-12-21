@@ -188,7 +188,7 @@ details .row, details textarea { margin-top: 8px; }
   var IG_KEY = 'seoichu-ig-open';
   var IG_ANDROID = /Android/i.test(navigator.userAgent);
   var IG_WAYS = IG_ANDROID ? ['web', 'chrome'] : ['web', 'media'];
-  var ig = { way: 'web', ok: false, log: [] };   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
+  var ig = { way: IG_ANDROID ? 'chrome' : 'web', ok: false, log: [] };   // 12-21 사용자 「크루즈 인스타 또 첫 화면」 — 안드로이드는 인스타 앱이 가로채지 못하게 크롬으로 바로 연다   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
   function igHref(way, web, deep) {
     var path = web.replace(/^https:\/\//, '');
     if (way === 'chrome') return 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
