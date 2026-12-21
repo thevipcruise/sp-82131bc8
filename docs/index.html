@@ -337,7 +337,9 @@ details .row, details textarea { margin-top: 8px; }
   }
   // 11-19 사용자 「댓글 써 있는 거 안 써 있는 거 섞여 있어」 — 댓글 없는 카드(건너뛰기 권장)는 맨 아래로
   function noComment(c) { return !String(c.comment || '').trim(); }
-  function sortKey(a, b) { return (noComment(a) - noComment(b)) || (b.sentAt || 0) - (a.sentAt || 0) || (a.order || 0) - (b.order || 0); }
+  // 12-22 사용자 「상 카드 먼저」 — 고객 상 → 중 → 표시 없음(이웃·재방문) → 하, 같은 등급 안에서는 새 카드부터
+  function fitRank(c) { return c.fit === '상' ? 0 : c.fit === '중' ? 1 : c.fit === '하' ? 3 : 2; }
+  function sortKey(a, b) { return (noComment(a) - noComment(b)) || (fitRank(a) - fitRank(b)) || (b.sentAt || 0) - (a.sentAt || 0) || (a.order || 0) - (b.order || 0); }
 
   // 위쪽 탭: 카드가 없어도 모든 계정 탭을 늘 보여 준다 (폰 번호를 골랐으면 그 폰 계정만). 숫자 = 아직 안 끝낸 카드
   var TAB_ORDER = ['cruise', 'gumon', 'insurance', 'insta_gm', 'insta_kg', 'insta_ar', 'insta_ins', 'insta'];
@@ -755,7 +757,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'ff91067d';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = 'd5f239e8';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
