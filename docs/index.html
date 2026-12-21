@@ -700,21 +700,30 @@ details .row, details textarea { margin-top: 8px; }
     $('passErr').hidden = !msg; $('passErr').textContent = msg || '';
   }
   async function load(pass, quiet) {
-    var r;
-    try { r = await fetch('cards.enc.json?v=' + Date.now(), { cache: 'no-store' }); }
+    // 12-22 사용자 「에러 좀 그만 나게」 — 신호가 끊겨 카드 파일을 덜 받으면 세 번까지 다시 받는다 (전에는 한 번 끊기면 멈췄다)
+    var r, j;
+    try {
+      for (var tryN = 1; ; tryN++) {
+        try { r = await fetch('cards.enc.json?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) j = await r.json(); else if (r.status >= 500 && tryN < 3) throw new Error('서버 ' + r.status); break; }
+        catch (e) { if (tryN >= 3) throw e; await new Promise(function (ok) { setTimeout(ok, tryN * 1500); }); }
+      }
+    }
     catch (e) { if (!quiet) { $('app').hidden = false; $('lock').hidden = true; notice('인터넷에 연결되지 않았어요. 연결되면 다시 불러와요.'); } return; }
     if (!r.ok) { $('app').hidden = false; $('lock').hidden = true; notice('카드 파일이 아직 없어요. PC에서 첫 서이추가 끝나면 생겨요.'); return; }
-    var j = await r.json();
     var list;
     try { list = await decrypt(pass, j); } catch (e) { showLock('암호가 맞지 않아요. PC에서 알려 드린 암호를 다시 확인해 주세요.'); return; }
     try { localStorage.setItem(PASS_KEY, pass); } catch (e) {}
     curPass = pass;
-    await pullState();
+    // 다른 폰의 표시는 4초까지만 기다리고 카드를 먼저 보여 준다 — 늦게 오면 그때 합친다
+    var shownYet = false;
+    var pulled = pullState().then(function () { if (shownYet) { applyState(cards); render(); } });
+    await Promise.race([pulled, new Promise(function (ok) { setTimeout(ok, 4000); })]);
     $('lock').hidden = true; $('app').hidden = false; notice('');
     allCards = list;
     var d = new Date(j.updatedAt);
     $('stamp').textContent = isNaN(d) ? '' : '카드 갱신 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · 화면 ' + 판;
     showCards();
+    shownYet = true;
   }
   $('passGo').onclick = function () { var p = $('pass').value.trim(); if (p) load(p); };
   $('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('passGo').click(); });
@@ -757,7 +766,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'd5f239e8';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = '185d65f6';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
