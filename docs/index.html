@@ -188,7 +188,7 @@ details .row, details textarea { margin-top: 8px; }
   var IG_KEY = 'seoichu-ig-open';
   var IG_ANDROID = /Android/i.test(navigator.userAgent);
   var IG_WAYS = IG_ANDROID ? ['web', 'chrome'] : ['web', 'media'];
-  var ig = { way: 'web', ok: false, log: [] };   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
+  var ig = { way: IG_ANDROID ? 'chrome' : 'web', ok: false, log: [] };   // 12-21 사용자 「크루즈 인스타 또 첫 화면」 — 안드로이드는 인스타 앱이 가로채지 못하게 크롬으로 바로 연다   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
   function igHref(way, web, deep) {
     var path = web.replace(/^https:\/\//, '');
     if (way === 'chrome') return 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
@@ -337,7 +337,9 @@ details .row, details textarea { margin-top: 8px; }
   }
   // 11-19 사용자 「댓글 써 있는 거 안 써 있는 거 섞여 있어」 — 댓글 없는 카드(건너뛰기 권장)는 맨 아래로
   function noComment(c) { return !String(c.comment || '').trim(); }
-  function sortKey(a, b) { return (noComment(a) - noComment(b)) || (b.sentAt || 0) - (a.sentAt || 0) || (a.order || 0) - (b.order || 0); }
+  // 12-22 사용자 「상 카드 먼저」 — 고객 상 → 중 → 표시 없음(이웃·재방문) → 하, 같은 등급 안에서는 새 카드부터
+  function fitRank(c) { return c.fit === '상' ? 0 : c.fit === '중' ? 1 : c.fit === '하' ? 3 : 2; }
+  function sortKey(a, b) { return (noComment(a) - noComment(b)) || (fitRank(a) - fitRank(b)) || (b.sentAt || 0) - (a.sentAt || 0) || (a.order || 0) - (b.order || 0); }
 
   // 위쪽 탭: 카드가 없어도 모든 계정 탭을 늘 보여 준다 (폰 번호를 골랐으면 그 폰 계정만). 숫자 = 아직 안 끝낸 카드
   var TAB_ORDER = ['cruise', 'gumon', 'insurance', 'insta_gm', 'insta_kg', 'insta_ar', 'insta_ins', 'insta'];
@@ -698,21 +700,30 @@ details .row, details textarea { margin-top: 8px; }
     $('passErr').hidden = !msg; $('passErr').textContent = msg || '';
   }
   async function load(pass, quiet) {
-    var r;
-    try { r = await fetch('cards.enc.json?v=' + Date.now(), { cache: 'no-store' }); }
+    // 12-22 사용자 「에러 좀 그만 나게」 — 신호가 끊겨 카드 파일을 덜 받으면 세 번까지 다시 받는다 (전에는 한 번 끊기면 멈췄다)
+    var r, j;
+    try {
+      for (var tryN = 1; ; tryN++) {
+        try { r = await fetch('cards.enc.json?v=' + Date.now(), { cache: 'no-store' }); if (r.ok) j = await r.json(); else if (r.status >= 500 && tryN < 3) throw new Error('서버 ' + r.status); break; }
+        catch (e) { if (tryN >= 3) throw e; await new Promise(function (ok) { setTimeout(ok, tryN * 1500); }); }
+      }
+    }
     catch (e) { if (!quiet) { $('app').hidden = false; $('lock').hidden = true; notice('인터넷에 연결되지 않았어요. 연결되면 다시 불러와요.'); } return; }
     if (!r.ok) { $('app').hidden = false; $('lock').hidden = true; notice('카드 파일이 아직 없어요. PC에서 첫 서이추가 끝나면 생겨요.'); return; }
-    var j = await r.json();
     var list;
     try { list = await decrypt(pass, j); } catch (e) { showLock('암호가 맞지 않아요. PC에서 알려 드린 암호를 다시 확인해 주세요.'); return; }
     try { localStorage.setItem(PASS_KEY, pass); } catch (e) {}
     curPass = pass;
-    await pullState();
+    // 다른 폰의 표시는 4초까지만 기다리고 카드를 먼저 보여 준다 — 늦게 오면 그때 합친다
+    var shownYet = false;
+    var pulled = pullState().then(function () { if (shownYet) { applyState(cards); render(); } });
+    await Promise.race([pulled, new Promise(function (ok) { setTimeout(ok, 4000); })]);
     $('lock').hidden = true; $('app').hidden = false; notice('');
     allCards = list;
     var d = new Date(j.updatedAt);
     $('stamp').textContent = isNaN(d) ? '' : '카드 갱신 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · 화면 ' + 판;
     showCards();
+    shownYet = true;
   }
   $('passGo').onclick = function () { var p = $('pass').value.trim(); if (p) load(p); };
   $('pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('passGo').click(); });
@@ -755,7 +766,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'ff91067d';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = '185d65f6';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
