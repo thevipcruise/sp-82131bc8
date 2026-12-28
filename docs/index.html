@@ -109,6 +109,7 @@ details .row, details textarea { margin-top: 8px; }
       <button data-ph="0">전체 보기 (탭으로 고를게요)</button>
     </div>
   </div>
+  <div id="snsBox" style="display:grid;gap:10px;margin-top:14px"></div>
   <div id="list"></div>
   <div class="empty" id="empty" hidden>
     <b>할 카드가 없어요</b>
@@ -699,12 +700,42 @@ details .row, details textarea { margin-top: 8px; }
     if (!ph || !PHONES[ph]) return list;   // 고르지 않으면 전체 카드 (위쪽 탭으로 계정을 고름)
     return list.filter(function (c) { return PHONES[ph].p.indexOf(c.profile) >= 0 || c.profile === 'etc'; });
   }
+  // 12-28 사용자 「스레드·페이스북도 다 추가」 — 채널마다 고민하는 말로 검색 화면을 연다. 글 고르기·댓글은 직접 (자동으로 모으지 않음)
+  var SNS = {
+    kids: { q: ['주재원 아이 한국어', '초등 받아쓰기', '예비초등 준비', '초등 문해력', '초등 한자'], who: '아이 공부 습관을 다그치지 않고 같이 지켜 주는 엄마이자 선생님' },
+    adult: { q: ['일본어 독학', '일본어 작심삼일', '중국어 독학', 'JLPT N5', '퇴근 후 공부'], who: '느린 속도도 존중하며 어른의 공부를 함께 이어 가는 사람' },
+    cruise: { q: ['칠순 여행', '환갑 여행', '부모님 모시고 여행', '크루즈 여행 고민', '여고동창 여행'], who: '부모님 체력과 동선까지 함께 고민하는, 여행을 좋아하는 사람' },
+    insurance: { q: ['퇴직 준비', '노후 준비', '부모님 간병', '건강검진 결과', '갱년기'], who: '건강과 노후의 막막한 마음을 차분히 헤아리는 사람', ban: ' 보험·보장·실비·청구·환급·돈 받는 이야기도 쓰지 마.' },
+    aroma: { q: ['향수 취향', '향 추천', '룸스프레이', '조향 클래스', '명상 루틴'], who: '향과 문화를 깊이 좋아하는 사람', ban: ' 효능·치료 이야기도 쓰지 마.' }
+  };
+  function snsAsk(k) {
+    return '아래 글에 달 댓글을 한국어로 3개 써 줘. 나는 ' + SNS[k].who + '이야.\n- 한두 문장, 다정한 존댓말. 글 속 구체적인 낱말 하나를 꼭 짚기\n- 가르치거나 권하지 말고, 내 직업·상품·상담·링크는 쓰지 마.' + (SNS[k].ban || '') + '\n- 내가 겪지 않은 경험을 지어내지 마.\n\n[글]\n';
+  }
+  function renderSns() {
+    var box = $('snsBox'), ch = getCh(), show = shownProfiles(); box.innerHTML = '';
+    Object.keys(SNS).filter(function (k) { return ch ? k === ch : CHANNELS[k].p.some(function (p) { return p !== 'gumon' && show.indexOf(p) >= 0; }); }).forEach(function (k) {
+      var d = el('details'); d.appendChild(el('summary', '', '스레드 · 페이스북에서 찾기 — ' + CHANNELS[k].name));
+      d.appendChild(el('p', '', '누르면 그 말로 찾은 글이 열려요. 고민이 보이는 최근 글에만 직접 댓글을 달아 주세요.'));
+      SNS[k].q.forEach(function (q) {
+        d.appendChild(el('p', '', q));
+        var row = el('div', 'row'), e = encodeURIComponent(q);
+        row.appendChild(igLink('btn', '스레드', '', 'https://www.threads.com/search?q=' + e + '&serp_type=default'));
+        row.appendChild(igLink('btn', '페이스북', '', 'https://www.facebook.com/search/posts/?q=' + e));
+        d.appendChild(row);
+      });
+      var b = el('button', 'primary', '댓글 부탁말 복사'); b.style.cssText = 'width:100%;margin-top:12px';
+      b.onclick = function () { copy(snsAsk(k), '부탁말'); };
+      d.appendChild(b); d.appendChild(el('p', '', '클로드에 붙여넣고 그 아래에 글 내용을 붙이면 댓글 3개를 써 줘요.'));
+      box.appendChild(d);
+    });
+  }
   var allCards = [];
   var picking = false;
   function showCards() {
     var ph = getPhone();
     $('phonePick').hidden = !picking;
     cards = forPhone(allCards);
+    renderSns();
     applyState(allCards);   // 전체 카드로 맞춘다 — 보이는 카드만 넘기면 다른 채널의 완료 표시가 지워진다
     render();
   }
@@ -789,7 +820,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = 'c406bcd5';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = '23475a32';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
