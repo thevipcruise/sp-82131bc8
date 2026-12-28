@@ -344,8 +344,7 @@ details .row, details textarea { margin-top: 8px; }
   // 위쪽 탭: 카드가 없어도 모든 계정 탭을 늘 보여 준다 (폰 번호를 골랐으면 그 폰 계정만). 숫자 = 아직 안 끝낸 카드
   var TAB_ORDER = ['cruise', 'gumon', 'insurance', 'insta_gm', 'insta_kg', 'insta_ar', 'insta_ins', 'insta'];
   function renderFilters() {
-    var ph = (typeof getPhone === 'function') ? getPhone() : '';
-    var allowed = (ph && PHONES[ph]) ? PHONES[ph].p : TAB_ORDER;
+    var allowed = typeof shownProfiles === 'function' && CHANNELS ? shownProfiles() : TAB_ORDER;
     var profiles = TAB_ORDER.filter(function (p) { return allowed.indexOf(p) >= 0; });
     cards.forEach(function (c) { if (profiles.indexOf(c.profile) < 0) profiles.push(c.profile); });
     var box = $('filters'); box.innerHTML = '';
@@ -438,8 +437,8 @@ details .row, details textarea { margin-top: 8px; }
     if (a.ids.indexOf(c.id) < 0) setPace(c.profile, { ids: a.ids.concat(c.id), last: Date.now(), n: Date.now() - a.last >= IG_LONG ? 1 : a.n + 1 });
   }
   function renderPace() {
-    var box = $('igBar'), ph = getPhone(), now = Date.now(); box.innerHTML = '';
-    (ph && PHONES[ph] ? PHONES[ph].p : TAB_ORDER).forEach(function (p) {
+    var box = $('igBar'), now = Date.now(); box.innerHTML = '';
+    shownProfiles().forEach(function (p) {
       if (p.indexOf('insta') !== 0 || (filter !== 'all' && filter !== p)) return;
       var a = pace(p), wait = waitMs(a), row = el('div', 'notice');
       row.appendChild(el('span', '', (PROFILE_LABEL[p] || p) + ' · ' + (a.rest > now ? '막혀서 쉬는 중 · ' + restText(a.rest) + '까지 댓글·좋아요·팔로우 하지 않기' :
@@ -672,7 +671,30 @@ details .row, details textarea { margin-top: 8px; }
     if (q) { try { localStorage.setItem(PHONE_KEY, q); } catch (e) {} return q; }
     try { return localStorage.getItem(PHONE_KEY) || ''; } catch (e) { return ''; }
   }
+  // 12-28 사용자 「채널마다 주소를 따로」 — 주소 뒤 ?ch=이름 이면 그 채널 카드만. 폰 번호보다 먼저이고, 이 폰에 기억시키지 않는다 (한 폰에서 여러 주소를 써도 안 섞이게)
+  var CHANNELS = {
+    kids: { name: '아이구몬', p: ['insta_kg', 'gumon'] },
+    adult: { name: '성인구몬', p: ['insta_gm', 'gumon'] },
+    cruise: { name: '크루즈', p: ['cruise', 'insta', 'xhs'] },
+    insurance: { name: '보험', p: ['insurance', 'insta_ins'] },
+    aroma: { name: '아로마', p: ['insta_ar'] }
+  };
+  function getCh() { var q = (location.search.match(/[?&]ch=([a-z]+)/) || [])[1]; return q && CHANNELS.hasOwnProperty(q) ? q : ''; }
+  // 지금 보여 줄 계정 목록 (채널 주소 → 폰 번호 → 전체)
+  function shownProfiles() {
+    var ch = getCh(), ph = getPhone();
+    return ch ? CHANNELS[ch].p : (ph && PHONES[ph]) ? PHONES[ph].p : TAB_ORDER;
+  }
+  // 구몬 블로그는 하나라서 찾은 말로 나눈다: 아이·초등·주재원 가족 쪽 → 아이구몬, 나머지(공부·여행·이웃 새 글) → 성인구몬
+  function isKids(c) { return /아이|초등|초1|1학년|유아|7세|8세|엄마표|받아쓰기|한글|문해력|어휘력|주재원|국제학교|자녀|육아/.test(c.keyword || ''); }
+  function inCh(c, ch) {
+    if (CHANNELS[ch].p.indexOf(c.profile) < 0) return false;
+    return c.profile !== 'gumon' || (ch === 'kids') === isKids(c);
+  }
+  if (getCh()) { document.title = '서이추 · ' + CHANNELS[getCh()].name; document.querySelector('header h1').textContent = document.title; }
   function forPhone(list) {
+    var ch = getCh();
+    if (ch) return list.filter(function (c) { return inCh(c, ch); });
     var ph = getPhone();
     if (!ph || !PHONES[ph]) return list;   // 고르지 않으면 전체 카드 (위쪽 탭으로 계정을 고름)
     return list.filter(function (c) { return PHONES[ph].p.indexOf(c.profile) >= 0 || c.profile === 'etc'; });
@@ -683,12 +705,13 @@ details .row, details textarea { margin-top: 8px; }
     var ph = getPhone();
     $('phonePick').hidden = !picking;
     cards = forPhone(allCards);
-    applyState(cards);
+    applyState(allCards);   // 전체 카드로 맞춘다 — 보이는 카드만 넘기면 다른 채널의 완료 표시가 지워진다
     render();
   }
   document.querySelectorAll('#phonePick button[data-ph]').forEach(function (b) {
     b.onclick = function () {
       try { if (b.dataset.ph === '0') localStorage.removeItem(PHONE_KEY); else localStorage.setItem(PHONE_KEY, b.dataset.ph); } catch (e) {}
+      if (getCh()) { history.replaceState(null, '', location.pathname); document.title = '서이추 폰 작업'; document.querySelector('header h1').textContent = document.title; }
       picking = false; filter = 'all'; showCards(); window.scrollTo(0, 0);
     };
   });
@@ -716,7 +739,7 @@ details .row, details textarea { margin-top: 8px; }
     curPass = pass;
     // 다른 폰의 표시는 4초까지만 기다리고 카드를 먼저 보여 준다 — 늦게 오면 그때 합친다
     var shownYet = false;
-    var pulled = pullState().then(function () { if (shownYet) { applyState(cards); render(); } });
+    var pulled = pullState().then(function () { if (shownYet) { applyState(allCards); render(); } });
     await Promise.race([pulled, new Promise(function (ok) { setTimeout(ok, 4000); })]);
     $('lock').hidden = true; $('app').hidden = false; notice('');
     allCards = list;
@@ -766,7 +789,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = '185d65f6';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = 'c406bcd5';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
