@@ -190,7 +190,17 @@ details .row, details textarea { margin-top: 8px; }
   var IG_ANDROID = /Android/i.test(navigator.userAgent);
   var IG_WAYS = IG_ANDROID ? ['web', 'chrome'] : ['web', 'media'];
   var ig = { way: IG_ANDROID ? 'chrome' : 'web', ok: false, log: [] };   // 12-21 사용자 「크루즈 인스타 또 첫 화면」 — 안드로이드는 인스타 앱이 가로채지 못하게 크롬으로 바로 연다   // 12-16 주소 복사가 확실한 길 — 방식 바꾸기·묻기는 쓰지 않는다
+  // 01-01 사용자 「보험·아로마 폰은 인터넷 창을 거쳐서 감」 — 폰마다 맞는 방식이 달라서, 여는 방법(크롬 / 인스타 앱)을 이 폰이 기억하게 한다
+  try { var savedWay = localStorage.getItem(IG_KEY); if (IG_ANDROID && (savedWay === 'chrome' || savedWay === 'app')) ig.way = savedWay; } catch (e) {}
+  function igWayText() { return '여는 방법: ' + (ig.way === 'app' ? '인스타 앱' : '크롬') + ' (바꾸기)'; }
+  function igWayToggle() {
+    ig.way = ig.way === 'app' ? 'chrome' : 'app';
+    try { localStorage.setItem(IG_KEY, ig.way); } catch (e) {}
+    document.querySelectorAll('.igway').forEach(function (x) { x.textContent = igWayText(); });
+    toast(ig.way === 'app' ? '이제 인스타 앱으로 바로 열어요' : '이제 크롬으로 열어요');
+  }
   function igHref(way, web, deep) {
+    if (way === 'app' && web.indexOf('instagram.com') < 0) way = 'chrome';   // 스레드·페이스북 찾기는 크롬으로
     var path = web.replace(/^https:\/\//, '');
     if (way === 'chrome') return 'intent://' + path + '#Intent;scheme=https;action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
     if (way === 'app') return 'intent://' + path + '#Intent;scheme=https;package=com.instagram.android;S.browser_fallback_url=' + encodeURIComponent(web) + ';end';
@@ -219,6 +229,10 @@ details .row, details textarea { margin-top: 8px; }
       var a = el('a', '', x[0]); a.href = '#'; a.style.cssText = 'color:var(--sea);padding:8px 0';
       a.onclick = function (e) { e.preventDefault(); x[1](); }; row.appendChild(a);
     });
+    if (IG_ANDROID) {
+      var w = el('a', 'igway', igWayText()); w.href = '#'; w.style.cssText = 'color:var(--sea);padding:8px 0';
+      w.onclick = function (e) { e.preventDefault(); igWayToggle(); }; row.appendChild(w);
+    }
     box.appendChild(row); box.appendChild(help);
     return box;
   }
@@ -820,7 +834,7 @@ details .row, details textarea { margin-top: 8px; }
   document.addEventListener('visibilitychange', function () { var p = getPass(); if (!document.hidden && p) load(p, true); });
 
   // 2026-11-20 홈 화면 아이콘은 예전 화면을 오래 들고 있어서 고친 링크가 안 닿았다 → 다시 열 때 화면 코드가 바뀌었으면 새로 고침
-  var 판 = '23475a32';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
+  var 판 = '585eb582';   // 손대지 않는다 — 커밋할 때 판번호.py가 바꾼다
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
     fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); })
